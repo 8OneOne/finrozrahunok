@@ -17,6 +17,15 @@ today = D.datetime.now(D.timezone(D.timedelta(hours=2))).date()
 U['nbu'] = ('https://bank.gov.ua/NBU_Exchange/exchange_site?valcode=usd&sort=exchangedate&order=asc&json'
             f'&start={today - D.timedelta(365):%Y%m%d}&end={today:%Y%m%d}')
 
+# валюти: середні курси, обмінники, міжбанк і курси банків з Мінфіну; історія офіційного курсу з НБУ
+CUR = ('usd', 'eur', 'pln', 'gbp', 'chf')
+U['cur'] = 'https://minfin.com.ua/ua/currency/'
+U['b_usd'] = 'https://minfin.com.ua/ua/currency/banks/usd/'
+U['mb'] = 'https://minfin.com.ua/ua/currency/mb/'
+for c in CUR:
+    U['h_' + c] = (f'https://bank.gov.ua/NBU_Exchange/exchange_site?valcode={c}&sort=exchangedate&order=asc&json'
+                   f'&start={today - D.timedelta(1100):%Y%m%d}&end={today:%Y%m%d}')
+
 def load(k):
     try:
         q = urllib.request.Request(U[k], headers={'User-Agent': 'Mozilla/5.0'})
@@ -131,6 +140,73 @@ for r in rows(P['key']):
     if len(r) >= 2 and re.match(r'з \d\d\.\d\d\.\d{4}', r[0]):
         put('key', n(r[1]), 0, 60, None)
         break
+
+# ---------- валюти ----------
+def table(t, head):
+    """рядки валют з першої таблиці після заголовка"""
+    i = t.find(head)
+    i = t.find('<table', i) if i >= 0 else -1
+    return [[re.sub(r'(?<=\d)[^\d,. ].*', '', x) for x in r] for r in rows(t[i:t.find('</table>', i)])] if i >= 0 else []
+
+LIM = {'usd': (30, 120), 'eur': (30, 140), 'pln': (6, 35), 'gbp': (35, 170), 'chf': (30, 170)}
+fx = new.setdefault('fx', {})
+for c in CUR:
+    lo, hi = LIM[c]
+    for r in rows(P['cur']):
+        if r and r[0] == c.upper() and len(r) >= 4 and all(n(x) for x in r[1:4]):
+            for k, v in zip(('buy', 'sell', 'nbu'), r[1:4]):
+                put(f'fx.{c}.{k}', round(n(v), 4 if k == 'nbu' else 2), lo, hi)
+            break
+    for key, page, head in (('ex', 'cur', 'обмінних пунктах'), ('mb', 'mb', '<table')):
+        for r in table(P[page], head):
+            if r and r[0] == c.upper() and len(r) >= 3 and n(r[1]) and n(r[2]) and n(r[1]) <= n(r[2]):
+                put(f'fx.{c}.{key}.buy', round(n(r[1]), 2), lo, hi)
+                put(f'fx.{c}.{key}.sell', round(n(r[2]), 2), lo, hi)
+                break
+
+# курси окремих банків: загальна таблиця Мінфіну віддає лише долар, тому читаємо сторінку кожного банку
+m = re.search(r'"banksExchrates":(\[.*?\}\])', P['b_usd'])
+names = [(b['slug'], b['name']) for b in json.loads(m.group(1))][:26] if m else []
+U.update({'co_' + s: f'https://minfin.com.ua/ua/company/{s}/currency/' for s, _ in names})
+with ThreadPoolExecutor(6) as ex:
+    P.update(ex.map(load, ['co_' + s for s, _ in names]))
+bk = {c: [] for c in CUR}
+for s, name in names:
+    t = P['co_' + s]
+    # спершу йдуть таблиці готівки, після заголовка «Карткові курси» таблиці картки
+    parts, kind = re.split(r'(?=<table)', t), 'c'
+    seen = {}
+    for a, b in zip(parts, parts[1:]):
+        h = re.sub(r'<[^>]+>', ' ', a.split('</table>')[-1]).lower()
+        if 'карткові' in h[-200:]:
+            kind = 'k'
+        for r in rows(b.split('</table>')[0]):
+            if len(r) < 4 or r[0].lower() not in CUR:
+                continue
+            c, v, d = r[0].lower(), [n(x.split()[0]) if x else None for x in r[1:3]], r[3].split('.')
+            mid = fx.get(c, {}).get('nbu')
+            fresh = len(d) == 3 and (today - D.date(int(d[2]), int(d[1]), int(d[0]))).days <= 6
+            if mid and fresh and all(v) and v[0] <= v[1] and all(abs(x / mid - 1) < .15 for x in v):
+                seen.setdefault(c, {}).setdefault(kind, [round(x, 4) for x in v])
+    for c, v in seen.items():
+        bk[c].append({'n': name[:40], **v})
+for c in CUR:
+    if len(bk[c]) >= 3:
+        fx[c].update(bk=bk[c], at=today.isoformat())
+        got.append(f'fx.{c}.bk')
+
+# історія: останній рік по робочих днях, давніше раз на тиждень
+hs = {}
+for c in CUR:
+    try:
+        hs[c] = {'-'.join(reversed(x['exchangedate'].split('.'))): round(x['rate'] / (x.get('units') or 1), 4) for x in json.loads(P['h_' + c])}
+    except Exception as e:
+        print('історію не отримано', c, e, file=sys.stderr)
+if len(hs) == len(CUR) and all(len(h) > 900 for h in hs.values()):
+    year = today - D.timedelta(370)
+    ds = [d for d in sorted(set.intersection(*(set(h) for h in hs.values())))
+          if (lambda x: x.weekday() < 5 if x >= year else x.weekday() == 4)(D.date.fromisoformat(d))]
+    new['fxh'] = {'d': ds, **{c: [hs[c][d] for d in ds] for c in CUR}}
 
 if not got:
     sys.exit('Жодного показника не отримано')
