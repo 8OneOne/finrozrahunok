@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Фінансовий розрахунок</title>
-<meta name="fd-rates" content="https://raw.githubusercontent.com/8OneOne/finrozrahunok/main/rates.json"><meta name="robots" content="noindex"><meta name="theme-color" content="#1d1e20">
+<meta name="fd-rates" content="https://raw.githubusercontent.com/8OneOne/finrozrahunok/main/rates.json"><meta name="fd-ver" content="2026-12-31T13:28:17+00:00"><meta name="robots" content="noindex"><meta name="theme-color" content="#1d1e20">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Розрахунок"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
@@ -141,6 +141,7 @@ const stamp=v=>{const d=new Date(v);return`${dname(iso(d))}, ${two(d.getHours())
 function lateRates(){const ts=Date.parse(S.mkt?.ts||'');if(!ts)return false;const k=new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Kyiv'})),n=k.getHours()*60+k.getMinutes()-20,h=[20,12,8].find(x=>n>=x*60),ago=h!=null?n+20-h*60:n+20+240;return ts<Date.now()-(ago+50)*6e4}
 let tried=false;function strip(){const e=$('#ust');if(!e)return;const n=Object.keys(Q).length,off=!APP&&(!navigator.onLine||(tried&&!live)),old=APP&&ready()&&S.main&&APP.copyAge()>14,lr=ready()&&lateRates();if(off&&ready()&&lastT)e.innerHTML=`<b>Актуально станом на ${stamp(lastT)}</b><span>Немає зв’язку, показано дані з пристрою.${n?(saved?' Нові зміни збережено тут, вони надійдуть у сховище після з’єднання.':' Нові зміни ще не збережено: не закривайте сторінку.'):''}</span>${lr?`<span>Курси й ціни пального: ${stamp(S.mkt.ts)}.</span>`:''}`;
   else if(lr)e.innerHTML=`<b>Актуально станом на ${stamp(S.mkt.ts)}</b><span>Курси й ціни пального вчасно не оновилися, діють попередні.</span><button data-act="sheet" data-k="rates">Курси</button>`;
+  else if(APP?.fresh)e.innerHTML=`<b>Є нова версія застосунку</b><span>Ваші дані залишаться на місці.</span><button data-act="upg">Оновити</button>`;
   else if(old)e.innerHTML=`<b>Час зберегти резервну копію</b><span>Дані є лише на цьому телефоні.</span><button data-act="copy">Зберегти копію</button>`;
   else e.innerHTML='';const hid=!e.innerHTML;if(e.hidden!==hid){e.hidden=hid;if(ui.view==='board')place()}}
 function change(keys,fn,msg){const before=keys.map(k=>[k,getDoc(k)?clone(getDoc(k)):null]);fn();sync();undo.push(before);if(undo.length>40)undo.shift();pushAll(keys);render();if(msg)toast(msg,true)}
@@ -215,7 +216,7 @@ function vToday(L){const x=L.find(y=>y.d===ui.day),i=L.indexOf(x),T=today(),open
   <section class="p"><div class="row sp"><h2>${!B.length?'Витрати на базові потреби':over>0?`Базові потреби перевищують ліміт у середньому на ${uah(over)} на день`:'Базові потреби в межах добового ліміту'}</h2><label style="width:150px">Ліміт на день, ₴<input id="limit" value="${f(S.main.limit)}"></label></div>
   <div class="ch" id="cs" role="img" aria-label="Графік денних витрат на базові потреби"></div>
   <div class="k">${fact('У середньому на день',uah(a),`${B.length} закритих днів`)}${ms.map(m=>[m,B.filter(y=>y.d.startsWith(m))]).filter(y=>y[1].length).map(([m,y])=>fact(mname(m),uah(avg(y)),`понад ліміт: ${y.filter(z=>z.base>S.main.limit).length} із ${y.length}`)).join('')}</div></section>
-  <details class="p" id="set"><summary>${ic('gear')}Початкові дані та резервна копія</summary><div class="row" style="align-items:end"><label style="flex:1 1 200px">Початковий залишок на ${dname(S.main.startDate)}, ₴<input id="start" value="${f(S.main.start)}"></label><button data-act="xlsx" id="xl">${ic('file')}Завантажити Excel</button><button data-act="copy">${ic('file')}Зберегти копію</button>${APP?`<label class="fb">${ic('up')}Завантажити копію<input type="file" id="rst" accept=".json,application/json"></label>`:''}</div></details>`}
+  <details class="p" id="set"><summary>${ic('gear')}Початкові дані та резервна копія</summary><div class="row" style="align-items:end"><label style="flex:1 1 200px">Початковий залишок на ${dname(S.main.startDate)}, ₴<input id="start" value="${f(S.main.start)}"></label><button data-act="xlsx" id="xl">${ic('file')}Завантажити Excel</button><button data-act="copy">${ic('file')}Зберегти копію</button>${APP?`<label class="fb">${ic('up')}Завантажити копію<input type="file" id="rst" accept=".json,application/json"></label>`:''}</div>${APP?.version?`<p class="sm dim">Версія застосунку: ${stamp(APP.version)}. Нові версії встановлюються самі.</p>`:''}</details>`}
 
 function vJournal(L){const ms=Object.keys(S.months).sort(),m=ui.month,D=L.filter(x=>x.d.startsWith(m)),q=ui.q.trim().toLowerCase(),lm=ms.at(-1),nm=nextM(lm);
   let inc=0,exp=0,fx=0;const cat={};D.forEach(x=>{if(x.base){exp+=x.base;cat['Базові потреби']=(cat['Базові потреби']||0)-x.base}all(x).forEach(i=>{if(/конвертац|^переказ/i.test(i.t)){fx-=i.a;return}if(i.a>0){inc+=i.a;return}exp-=i.a;const t=i.t.trim();cat[t]=(cat[t]||0)+i.a})});
@@ -529,7 +530,7 @@ const A={undo:undoLast,
   planadd(){sh={k:'plan',d:{t:'',a:'',per:'m',d:today(),to:''}};sheet();$('#pl-t').focus()},planed(b){const p=plans().find(x=>x.id===b.dataset.k);if(p){sh={k:'plan',d:{...p,a:pf(p.a),to:p.to||''}};sheet()}},plper(b){sh.d.per=b.dataset.k;sheet()},plandel(){const id=sh.d.id;sh=null;sheet();change(['fc',...planM(id)],()=>{unlay(id);S.fc.plans=S.fc.plans.filter(x=>x.id!==id)},'Планову витрату видалено. Минулі платежі лишилися')},
   um(b){setCar(c=>c.m=b.dataset.k)},pset(b){sh[b.dataset.p]=b.dataset.k;sheet()},fk(b){setCar(c=>c.k=b.dataset.k)},fs(b){setCar(c=>c.st=b.dataset.k)},cb(b){setCar(c=>c.body=b.dataset.k)},fldel(b){change(['fuel'],()=>S.fuel.log.splice(+b.dataset.i,1),'Заправку видалено. Запис у журналі лишився')},
   evdel(b){change(['fc'],()=>S.fc.events.splice(+b.dataset.i,1),'Подію видалено')},accdel(b){change(['acc'],()=>S.acc.list.splice(+b.dataset.i,1),'Рахунок видалено')},
-  copy,putback:putBack,pull:()=>APP.pull(true),anyway(){APP.skip=1;render()},
+  copy,putback:putBack,pull:()=>APP.pull(true),anyway(){APP.skip=1;render()},upg:()=>APP.reload(),
   xlsx};
 document.addEventListener('click',e=>{if(e.target.id==='dlg'){sh=null;return sheet()}const b=e.target.closest('[data-act]');if(b&&!b.disabled)A[b.dataset.act](b)});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.cf){put(sh.d,t.dataset.cf,t.value);return}if(t.tagName==='TEXTAREA')fit();if(t.id==='base'||t.id==='actual')link(t.id);else if(t.id==='q'){ui.q=t.value;render()}else if(t.dataset.dr){draft[t.dataset.dr]=t.value;if(t.id==='mv-a')rate();if(t.id==='fl'||t.id==='fp'){const l=num($('#fl').value),p=num($('#fp').value),c=S.fuel.cars.find(x=>x.id===S.fuel.car)||S.fuel.cars[0];$('#fsum').textContent=uah(l>0&&p>0?l*p:0);$('#fkm').textContent=reach(c,l)}
@@ -598,7 +599,7 @@ async function start(d){boot();if(d?.ui){Object.assign(ui,d.ui);draft=d.draft||{
   addEventListener('online',()=>{strip();retry()});addEventListener('offline',()=>{if(live)lastT=Date.now();keep();strip()});
   document.addEventListener('visibilitychange',()=>{if(live&&navigator.onLine)lastT=Date.now();if(document.hidden)keep();else{strip();retry()}});
   let day=today();setInterval(()=>{if(live&&navigator.onLine){lastT=Date.now();keepSoon()}retry();strip();if(day!==today()&&!typing()){day=today();sync();render()}},60000);
-  if(APP){APP.onReady=()=>{const e=$('#offl');if(e)e.textContent='Застосунок готовий працювати без інтернету.'};
+  if(APP){APP.idle=()=>!typing()&&!sh&&!Object.values(draft).some(x=>x!=null&&x!=='')&&!Object.keys(Q).length;APP.onFresh=strip;if(APP.updated)toast('Застосунок оновлено до нової версії');APP.onReady=()=>{const e=$('#offl');if(e)e.textContent='Застосунок готовий працювати без інтернету.'};
     /* нові курси з мережі: беремо лише свіжіші, вибір «підставляти автоматично» лишається за власником */
     APP.onRates=(m,say)=>{if(!ready()||!S.main)return;if(!(Date.parse(m.ts)>(Date.parse(S.mkt?.ts||'')||0))){if(say)toast('Новіших даних ще немає');return}const o=S.mkt||{};S.mkt={...m,auto:o.auto??true};sync();pushAll(['mkt']);if(typing())pend=true;else render();if(say)toast('Курси й ціни оновлено')};APP.onFail=()=>{toast('Немає зв’язку. Діють збережені дані.');strip()}}
   db=window.claude?.use?await claude.use('db'):null;

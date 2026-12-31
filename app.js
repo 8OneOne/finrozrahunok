@@ -21,5 +21,14 @@ const APP=window.FD_APP={font,install:/iPhone|iPad/.test(navigator.userAgent)&&!
     if(m){lastPull=Date.now();APP.onRates?.(m,say)}else if(say)APP.onFail?.()})().finally(()=>busy=null)}};
 addEventListener('online',()=>APP.pull());document.addEventListener('visibilitychange',()=>{if(!document.hidden)APP.pull()});setInterval(()=>{if(!document.hidden)APP.pull()},9e5);
 navigator.storage?.persist?.().catch(()=>{});
-if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.ready.then(()=>{APP.offline=true;APP.onReady?.()})}
+/* Оновлення коду: перевіряємо під час відкриття й щопівгодини. Застосунок перезавантажується, лише коли нічого не вводять */
+let touched=0;for(const x of['pointerdown','keydown'])addEventListener(x,()=>touched=Date.now(),true);
+APP.version=document.querySelector('meta[name="fd-ver"]')?.content||'';APP.updated=!!(ls('fd-ver')&&APP.version&&ls('fd-ver')!==APP.version);if(APP.version)ls('fd-ver',APP.version);
+APP.reload=()=>location.reload();
+const swap=()=>{if(!APP.fresh)return;if((APP.idle?.()??false)&&Date.now()-touched>4000)APP.reload();else APP.onFresh?.()};
+if('serviceWorker'in navigator){const sw=navigator.serviceWorker,had=!!sw.controller;let reg=null,seen=0;
+  const check=()=>{if(reg&&navigator.onLine&&Date.now()-seen>6e4){seen=Date.now();reg.update().catch(()=>{})}};
+  sw.addEventListener('controllerchange',()=>{if(!had)return;APP.fresh=true;setTimeout(swap,600)});
+  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{reg=r;check()}).catch(()=>{});sw.ready.then(()=>{APP.offline=true;APP.onReady?.()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){swap();check()}});addEventListener('online',check);setInterval(()=>{if(!document.hidden){swap();check()}},18e5)}
 })();
