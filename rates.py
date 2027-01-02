@@ -27,6 +27,11 @@ for c in CUR:
                    f'&start={today - D.timedelta(1100):%Y%m%d}&end={today:%Y%m%d}')
 
 U['okko'] = 'https://www.okko.ua/fuels'
+U['socar'] = 'https://socar.ua/fuel'
+U['upg'] = 'https://upg.ua/cini-na-palne/'
+U['upgua'] = 'https://upg.ua/'
+U['klo'] = 'https://www.klo.ua/'
+U['glav'] = 'https://glavcom.ua/economics/personal-money.html'
 # ціни пального за областями: адреса сторінки -> назва, яка має стояти в її заголовку
 OBL = {'vinnickaya': 'Вінницька', 'volynskaya': 'Волинська', 'dnepropetrovskaya': 'Дніпропетровська', 'zhitomirskaya': 'Житомирська',
        'zakarpatskaya': 'Закарпатська', 'zaporozhskaya': 'Запорізька', 'ivanofrankovskaya': 'Івано-Франківська', 'kievskaya': 'Київська',
@@ -117,17 +122,100 @@ def okko(t):
         v = {k: d.get(x, x).strip('"') for k, x in re.findall(r'(\w+):("(?:[^"\\]|\\.)*"|[^,}]+)', o)}
         out[v.get('fuel_code')] = n(v.get('price', ''))
     return out
-ok, ref = okko(P['okko']), new['fuel']['st'].get('okko', {})
-# звіряємо звичайні види з Мінфіном: якщо вони розійшлися, сторінка змінилася й преміальним цінам теж не віримо
-if all(ok.get(c) and ref.get(k) and abs(ok[c] / ref[k] - 1) < .1 for c, k in (('A-95', 'a95'), ('DP', 'dt'))):
-    for c, k in (('Pulls 100', 'a100'), ('Pulls Diesel', 'dtp')):
+# Преміальне пальне мереж. Мінфін має з нього лише А-95+, тому беремо сайти мереж, а WOG і Укрнафту (їхні сайти
+# автоматичних запитів не приймають) зі щоденної таблиці Главкому. Вона ж запасна для решти мереж.
+text = lambda s: ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', s)).replace('\xad', '').split())
+
+def socar(t):
+    out, name = {}, None
+    for a, b in re.findall(r'(?s)<h[1-6][^>]*__title[^>]*>(.*?)</h[1-6]>|__price">(.*?)</p>', t):
+        m = re.search(r'[\d.,]+', text(b))
+        if a:
+            name = text(a)
+        elif name and m:
+            out[name], name = n(m[0]), None
+    return out
+
+def klo(t):
+    return {text(a): n(re.sub(r'\s*грн.*', '', text(b)))
+            for a, b in re.findall(r'(?s)price-item__title">(.*?)</div>\s*<div class="general-price-item__value">(.*?)</div>', t)}
+
+def js(t, mark):
+    i = t.find(mark)
+    try:
+        return json.JSONDecoder().raw_decode(t[t.index('{', i):])[0]['data'] if i >= 0 else []
+    except (ValueError, KeyError, TypeError):
+        return []
+
+def glavcom():
+    M = ['sichnja', 'ljutoho', 'bereznja', 'kvitnja', 'travnja', 'chervnja', 'lipnja', 'serpnja', 'veresnja', 'zhovtnja', 'listopada', 'hrudnja']
+    best = None
+    for u, d, m, y in re.findall(r'href="(?:https://glavcom\.ua)?(/economics/personal-money/tsini-na-palne-(\d+)-([a-z]+)-(\d{4})-[^"]*)"', P['glav']):
+        if m in M:
+            x = (D.date(int(y), M.index(m) + 1, int(d)), u)
+            if x[0] <= today + D.timedelta(1) and (not best or x > best):
+                best = x
+    # старішій за тиждень таблиці не віримо
+    if not best or (today - best[0]).days > 7:
+        return None, {}
+    U['gl'] = 'https://glavcom.ua' + best[1]
+    out, head = {}, None
+    for r in re.findall(r'(?s)<tr[^>]*>(.*?)</tr>', load('gl')[1]):
+        c = re.findall(r'(?s)<t[dh][^>]*>(.*?)</t[dh]>', r)
+        v = [text(x) for x in c]
+        if 'А-95' in v and 'ДП+' in v:
+            head = v
+        elif head and len(v) == len(head):
+            m = re.search(r'alt="([^"]+)"', c[0])
+            name = (m[1] if m else v[0]).upper()
+            s = {'OKKO': 'okko', 'ОККО': 'okko', 'WOG': 'wog', 'UPG': 'upg', 'SOCAR': 'socar', 'UKRNAFTA': 'ukrnafta', 'УКРНАФТА': 'ukrnafta', 'KLO': 'klo', 'БРСМ': 'brsm'}.get(name)
+            if s:
+                out[s] = {k: n(re.sub(r'[^\d.,-]', '', x)) for k, x in zip(head, v)}
+    return min(best[0], today).isoformat(), out
+
+gat, gl = glavcom()
+T = today.isoformat()
+G = {'a95': 'А-95', 'dt': 'ДП', 'a100': 'А-100', 'dtp': 'ДП+'}
+upgua = {x.get('Title'): round(float(x.get('Price') or 0), 2) for x in js(P['upgua'], 'averagePrices =')}
+own = {'okko': (okko(P['okko']), {'a95': 'A-95', 'dt': 'DP', 'a100': 'Pulls 100', 'dtp': 'Pulls Diesel'}),
+       'socar': (socar(P['socar']), {'a95': 'Бензин А-95', 'dt': 'NANO ДП', 'a100': 'NANO 100', 'dtp': 'DIESEL NANO Extro'}),
+       'upg': (upgua, {'a95': 'A-95', 'dt': 'EURO DIESEL', 'a100': 'upg100', 'dtp': 'upgDIESEL'}),
+       'klo': (klo(P['klo']), {'a95': 'А-95', 'dt': 'Diesel Euro', 'a100': 'F 100', 'dtp': 'Diesel Ventus', 'a95p': 'Ventus 95'})}
+new['fuel'].pop('okAt', None)
+new['fuel'].setdefault('pr', {})
+klop = None
+for s in ('okko', 'wog', 'ukrnafta', 'upg', 'socar', 'klo'):
+    ref, done = new['fuel']['st'].get(s, {}), set()
+    was0 = False
+    for at, (v, m) in ((T, own.get(s, ({}, {}))), (gat, (gl.get(s, {}), {**G, 'a95p': 'А-95+'} if s == 'klo' else G))):
+        x = {k: v.get(c) for k, c in m.items()}
+        # звіряємо звичайні види з Мінфіном: якщо вони розійшлися, сторінка змінилася й преміальним цінам теж не віримо
+        if not all(x.get(k) and ref.get(k) and abs(x[k] / ref[k] - 1) < .1 for k in ('a95', 'dt')):
+            if v or s in own and at == T:
+                bad.append(f'преміальне {s}: {v or "немає"}')
+            continue
         was = len(got)
-        put(f'fuel.st.okko.{k}', ok.get(c), 15, 250)
+        for k, base in (('a100', 'a95'), ('dtp', 'dt'), ('a95p', 'a95')):
+            if k not in done and x.get(k) and x[base] <= x[k] < x[base] * 1.35:
+                done.add(k)
+                put(f'fuel.st.{s}.{k}', x[k], 15, 250)
+                # у Мінфіні за А-95+ у KLO стоїть Euro 95, а преміальний там Ventus 95
+                if k == 'a95p' and got[-1] == f'fuel.st.{s}.{k}':
+                    klop = x[k]
         if len(got) > was:
-            new['fuel']['okAt'] = today.isoformat()
-else:
-    bad.append(f'ціни з сайту ОККО: {ok or "немає"}')
+            new['fuel']['pr'][s] = min(at, new['fuel']['pr'][s]) if was0 else at
+            was0 = True
+# UPG дає середні ціни за областями
+upr = {}
+for x in js(P['upg'], 'var obj ='):
+    k = {'upg100': 'a100', 'upgDIESEL': 'dtp'}.get(x.get('Title'))
+    v = n(str(x.get('AveragePrice')))
+    if k and v and 15 <= v <= 250:
+        upr.setdefault(x.get('RegionName'), {})[k] = v
 FU = ('a95p', 'a95', 'a92', 'dt', 'gas')
+for x in new['fuel'].get('all', []):
+    if x['n'] == 'KLO' and klop:
+        x['a95p'] = klop
 for k, name in OBL.items():
     t = P['r_' + k]
     h = re.search(r'(?s)<h1.*?</h1>', t)
@@ -141,6 +229,10 @@ for k, name in OBL.items():
             avg[KIND[r[0]]] = n(r[1])
         elif len(r) >= 7 and r[0]:
             v = {q: n(x) for q, x in zip(FU, r[2:7]) if n(x) and avg.get(q) and abs(n(x) / avg[q] - 1) < .35}
+            if v and NET.get(r[0]) == 'klo' and klop:
+                v['a95p'] = klop
+            if v and NET.get(r[0]) == 'upg' and v.get('a95') and v.get('dt'):
+                v.update({q: x for q, x in upr.get(name, {}).items() if 1 <= x / v[{'a100': 'a95', 'dtp': 'dt'}[q]] < 1.35})
             if v:
                 st.append({'n': r[0], **({'s': NET[r[0]]} if r[0] in NET else {}), **v})
     if avg.get('a95') and avg.get('dt') and st:
