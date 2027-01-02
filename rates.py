@@ -26,6 +26,16 @@ for c in CUR:
     U['h_' + c] = (f'https://bank.gov.ua/NBU_Exchange/exchange_site?valcode={c}&sort=exchangedate&order=asc&json'
                    f'&start={today - D.timedelta(1100):%Y%m%d}&end={today:%Y%m%d}')
 
+# ціни пального за областями: адреса сторінки -> назва, яка має стояти в її заголовку
+OBL = {'vinnickaya': 'Вінницька', 'volynskaya': 'Волинська', 'dnepropetrovskaya': 'Дніпропетровська', 'zhitomirskaya': 'Житомирська',
+       'zakarpatskaya': 'Закарпатська', 'zaporozhskaya': 'Запорізька', 'ivanofrankovskaya': 'Івано-Франківська', 'kievskaya': 'Київська',
+       'kirovogradskaya': 'Кіровоградська', 'lvovskaya': 'Львівська', 'nikolaevskaya': 'Миколаївська', 'odesskaya': 'Одеська',
+       'poltavskaya': 'Полтавська', 'rovenskaya': 'Рівненська', 'sumskaya': 'Сумська', 'ternopolskaya': 'Тернопільська',
+       'harkovskaya': 'Харківська', 'hersonskaya': 'Херсонська', 'hmelnickaya': 'Хмельницька', 'cherkasskaya': 'Черкаська',
+       'chernigovskaya': 'Чернігівська', 'chernovickaya': 'Чернівецька'}
+for k in OBL:
+    U['r_' + k] = f'https://index.minfin.com.ua/ua/markets/fuel/reg/{k}/'
+
 def load(k):
     try:
         q = urllib.request.Request(U[k], headers={'User-Agent': 'Mozilla/5.0'})
@@ -90,6 +100,27 @@ ua = [dict(n=r[0], **{k: n(v) for k, v in zip(('a95p', 'a95', 'a92', 'dt', 'gas'
       for r in rows(P['tm']) if len(r) >= 7 and n(r[3])]
 if len(ua) > 5:
     new['fuel']['all'] = ua
+FU = ('a95p', 'a95', 'a92', 'dt', 'gas')
+for k, name in OBL.items():
+    t = P['r_' + k]
+    h = re.search(r'(?s)<h1.*?</h1>', t)
+    # сайт інколи віддає за всіма адресами ту саму сторінку, тому звіряємо назву області
+    if not h or name not in html.unescape(re.sub(r'<[^>]+>', ' ', h[0])).replace('\xad', ''):
+        bad.append('область ' + k)
+        continue
+    avg, st = {}, []
+    for r in rows(t):
+        if r and r[0] in KIND and len(r) > 1 and n(r[1]) and 15 <= n(r[1]) <= 250:
+            avg[KIND[r[0]]] = n(r[1])
+        elif len(r) >= 7 and r[0]:
+            v = {q: n(x) for q, x in zip(FU, r[2:7]) if n(x) and avg.get(q) and abs(n(x) / avg[q] - 1) < .35}
+            if v:
+                st.append({'n': r[0], **({'s': NET[r[0]]} if r[0] in NET else {}), **v})
+    if avg.get('a95') and avg.get('dt') and st:
+        new['fuel'].setdefault('reg', {})[k] = {'n': name, 'at': today.isoformat(), 'avg': avg, 'st': st}
+        got.append('reg.' + k)
+    else:
+        bad.append('область ' + k)
 
 # Польща: медіани цін за мережами та воєводствами, злотих за літр
 PK = {'e10': 'a95', 'pb98': 'a98', 'diesel': 'dt', 'lpg': 'gas'}
