@@ -26,6 +26,7 @@ for c in CUR:
     U['h_' + c] = (f'https://bank.gov.ua/NBU_Exchange/exchange_site?valcode={c}&sort=exchangedate&order=asc&json'
                    f'&start={today - D.timedelta(1100):%Y%m%d}&end={today:%Y%m%d}')
 
+U['okko'] = 'https://www.okko.ua/fuels'
 # ціни пального за областями: адреса сторінки -> назва, яка має стояти в її заголовку
 OBL = {'vinnickaya': 'Вінницька', 'volynskaya': 'Волинська', 'dnepropetrovskaya': 'Дніпропетровська', 'zhitomirskaya': 'Житомирська',
        'zakarpatskaya': 'Закарпатська', 'zaporozhskaya': 'Запорізька', 'ivanofrankovskaya': 'Івано-Франківська', 'kievskaya': 'Київська',
@@ -100,6 +101,32 @@ ua = [dict(n=r[0], **{k: n(v) for k, v in zip(('a95p', 'a95', 'a92', 'dt', 'gas'
       for r in rows(P['tm']) if len(r) >= 7 and n(r[3])]
 if len(ua) > 5:
     new['fuel']['all'] = ua
+
+# ОККО: 100 Pulls і ДП Pulls є лише на сайті мережі. Сторінка зберігає дані як виклик функції: назви змінних окремо, значення окремо
+def okko(t):
+    m = re.search(r'__NUXT__=\(function\(([^)]*)\)\{', t)
+    if not m:
+        return {}
+    b = t[m.end():t.find('</script>', m.end())]
+    vals = re.findall(r'"(?:[^"\\]|\\.)*"|[^,]+', re.sub(r'\)\)?;?\s*$', '', b[b.rfind('}(') + 2:]))
+    names = m[1].split(',')
+    if len(names) != len(vals):
+        return {}
+    d, out = dict(zip(names, vals)), {}
+    for o in re.findall(r'\{__id:[^{}]*?fuel_code:[^{}]*\}', b):
+        v = {k: d.get(x, x).strip('"') for k, x in re.findall(r'(\w+):("(?:[^"\\]|\\.)*"|[^,}]+)', o)}
+        out[v.get('fuel_code')] = n(v.get('price', ''))
+    return out
+ok, ref = okko(P['okko']), new['fuel']['st'].get('okko', {})
+# звіряємо звичайні види з Мінфіном: якщо вони розійшлися, сторінка змінилася й преміальним цінам теж не віримо
+if all(ok.get(c) and ref.get(k) and abs(ok[c] / ref[k] - 1) < .1 for c, k in (('A-95', 'a95'), ('DP', 'dt'))):
+    for c, k in (('Pulls 100', 'a100'), ('Pulls Diesel', 'dtp')):
+        was = len(got)
+        put(f'fuel.st.okko.{k}', ok.get(c), 15, 250)
+        if len(got) > was:
+            new['fuel']['okAt'] = today.isoformat()
+else:
+    bad.append(f'ціни з сайту ОККО: {ok or "немає"}')
 FU = ('a95p', 'a95', 'a92', 'dt', 'gas')
 for k, name in OBL.items():
     t = P['r_' + k]
