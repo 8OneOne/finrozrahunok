@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Фінансовий розрахунок</title>
-<meta name="fd-rates" content="https://raw.githubusercontent.com/8OneOne/finrozrahunok/main/rates.json"><meta name="fd-ver" content="2026-12-31T14:17:06+00:00"><meta name="robots" content="noindex"><meta name="theme-color" content="#1d1e20">
+<meta name="fd-rates" content="https://raw.githubusercontent.com/8OneOne/finrozrahunok/main/rates.json"><meta name="fd-ver" content="2027-01-02T06:24:30+00:00"><meta name="robots" content="noindex"><meta name="theme-color" content="#1d1e20">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Розрахунок"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
@@ -30,6 +30,8 @@ nav{display:flex;gap:6px;flex-wrap:wrap}[aria-current],[aria-pressed=true]{backg
 input,select{font:inherit;color:inherit;background:rgba(0,0,0,.2);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 12px;width:100%}
 select option{background:#2b2d30}input::placeholder{color:#93979c}
 input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--ice);flex:none}
+/* на iPhone рідне поле дати додає відступи понад свою ширину й наїжджає на сусіднє, тому вимикаємо рідний вигляд */
+input[type=date],input[type=month],input[type=time]{-webkit-appearance:none;appearance:none;display:block;max-width:100%}::-webkit-date-and-time-value{text-align:left;margin:0}
 label{display:grid;gap:6px;font-size:calc(var(--z)*14px);color:var(--dim)}label input,label select{font-size:calc(var(--z)*16px);color:var(--ink)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair label{align-content:end}.pair input{font-size:calc(var(--z)*20px);min-height:54px;font-weight:500}
 .op{display:grid;grid-template-columns:44px minmax(0,1fr) 112px 44px 44px 44px;gap:4px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
@@ -290,7 +292,7 @@ function vForecast(L){const c=S.fc;if(!c)return'<p class="p dim">Прогноз 
   <section class="p"><h2>На що піде ${s.y} рік</h2><div style="display:grid;gap:12px">${top.map(([t,v])=>`<div class="bar"><div class="row sp" style="flex-wrap:nowrap"><span>${esc(t)}</span><span class="n">${uah(v)}</span></div><i style="width:${Math.min(100,v/mx*100)}%;background:${t==='Базові потреби'?TY.base[1]:colOf({t,a:-1})}"></i></div>`).join('')}</div></section></div>
   <div class="two"><section class="p"><h2>${c.norms.length?'Змінні витрати на місяць':'Базові потреби та ціни'}</h2><p class="sm dim">${c.norms.length?'Норми для вибраного сценарію. ':''}Зміна одразу перераховує весь рік.</p><div><div class="l"><span>Базові потреби на день, ₴</span>${fi('base','Базові потреби на день')}<span></span></div>${c.norms.map((x,i)=>`<div class="l"><span>${esc(x.t)}<br><span class="sm dim">${esc(x.why)}</span></span>${S.fuel?.link&&/^пальне/i.test(x.t)?`<b class="n">${f(Math.round(nv(x)))}</b>`:fi(`norms.${i}.v.${c.mode}`,x.t)}<span></span></div>`).join('')}<div class="l"><span>Зростання цін за рік, %</span>${fi('infl','Зростання цін')}<span></span></div></div></section>
   <section class="p"><h2>Події раз на рік</h2><p class="sm dim">Базові ціни: ${esc(mname(c.price0).toLowerCase())}. Нуль прибирає подію.</p><div>${c.events.map((x,i)=>`<div class="l"><span>${esc(x.t)}<br><span class="sm dim">${dname('2000-'+x.d)}. ${esc(x.why)}</span></span>${fi(`events.${i}.a`,x.t)}<button class="ic" data-act="evdel" data-i="${i}" aria-label="Видалити подію">${ic('bin')}</button></div>`).join('')}</div>
-  <form class="pair" id="evf" style="grid-template-columns:1fr 1fr"><input id="ev-t" data-dr="et" value="${esc(draft.et)}" placeholder="Нова подія" aria-label="Назва події" style="grid-column:1/3;font-size:calc(var(--z)*16px)"><input id="ev-d" data-dr="ed" type="date" value="${esc(draft.ed)}" aria-label="Дата події" style="font-size:calc(var(--z)*16px)"><input id="ev-a" data-dr="ea" value="${esc(draft.ea)}" placeholder="Сума" aria-label="Сума події" style="font-size:calc(var(--z)*16px)"><button class="go" style="grid-column:1/3">${ic('plus')}Додати подію</button></form></section></div>`}
+  <form class="pair" id="evf" style="grid-template-columns:1fr 1fr"><input id="ev-t" data-dr="et" value="${esc(draft.et)}" placeholder="Нова подія" aria-label="Назва події" style="grid-column:1/3;font-size:calc(var(--z)*16px)"><label>Дата<input id="ev-d" data-dr="ed" type="date" value="${esc(draft.ed)}" style="font-size:calc(var(--z)*16px)"></label><label>Сума<input id="ev-a" data-dr="ea" value="${esc(draft.ea)}" style="font-size:calc(var(--z)*16px)"></label><button class="go" style="grid-column:1/3">${ic('plus')}Додати подію</button></form></section></div>`}
 
 /* ---------- рахунки ---------- */
 const accs=()=>S.acc?.list||[],toUah=(v,cur)=>cur==='UAH'?v:cur==='USD'?v*(S.cmp?.buy||0):v*(S.acc?.eur||0),sym={UAH:'₴',USD:'$',EUR:'€'},money=(v,c)=>f(v)+'\u00a0'+sym[c];
